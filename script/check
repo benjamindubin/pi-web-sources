@@ -1,0 +1,48 @@
+#!/bin/sh
+# Static checks. The test pool runs this job alongside the test files.
+#   format and lint            Biome for the TypeScript and JavaScript; shfmt and ShellCheck for the shell scripts
+#   types                      TypeScript, strict
+#   secrets                    gitleaks, over the working tree
+#   code security              Semgrep, with its default, secrets and command-injection rule packs
+#   dependency vulnerabilities osv-scanner, over the npm lockfile
+#   npm package                script/check-package.mjs: the packed files, package.json, the license and one version
+# Biome and TypeScript are pinned development dependencies. A missing system checker is reported as skipped.
+# With CHECK_REQUIRE_ALL=1, as in CI, a missing checker fails the run.
+set -eu
+cd "$(dirname "$0")/.."
+
+skip() {
+  printf 'check: skipped: %s: %s\n' "$1" "$2" >&2
+  if [ "${CHECK_REQUIRE_ALL:-0}" = 1 ]; then exit 1; fi
+}
+
+available() {
+  if command -v "$1" >/dev/null 2>&1; then return 0; fi
+  skip "$1" "not installed"
+  return 1
+}
+
+echo "check: format and lint"
+node_modules/.bin/biome ci --error-on-warnings
+if available shfmt; then shfmt -d -i 2 -ci script/; fi
+if available shellcheck; then shellcheck script/bench script/check script/scan-code script/setup script/test script/test-workers; fi
+
+echo "check: types"
+node_modules/.bin/tsc --project tsconfig.json
+
+echo "check: secrets"
+if available gitleaks; then gitleaks dir . --no-banner --redact --log-level warn; fi
+
+echo "check: code security"
+script/scan-code
+
+echo "check: npm package"
+node script/check-package.mjs
+
+echo "check: dependency vulnerabilities"
+if available osv-scanner; then
+  if ! report="$(osv-scanner scan source --lockfile package-lock.json 2>&1)"; then
+    printf '%s\n' "$report" >&2
+    exit 1
+  fi
+fi

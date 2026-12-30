@@ -1,0 +1,64 @@
+#!/bin/sh
+# Run the static checks and every credential-free test, including the packed install.
+set -eu
+
+repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$repo_root"
+
+# script/test sets the run root and the paths the pool removes. Refuse them from the
+# caller, so no argument can make the pool delete a folder this script did not create.
+for arg in "$@"; do
+  case "$arg" in
+    --own | --own=* | --run-root | --run-root=*)
+      printf '%s: %s is set by script/test and cannot be passed to it\n' "$0" "${arg%%=*}" >&2
+      exit 2
+      ;;
+  esac
+done
+
+# Detect inherited SIGHUP ignore (for example under nohup) before setting setup traps.
+if (
+  exec >/dev/null 2>&1
+  sh -c 'kill -HUP $$'
+  s=$?; exit "$s"
+); then
+  export TEST_POOL_HUP_IGNORED=1
+fi
+
+run_root=$(mktemp -d "${TMPDIR:-/tmp}/test-run.XXXXXX")
+
+cleanup_setup() {
+  rm -rf "$run_root"
+}
+
+on_setup_stop() {
+  code=$1
+  trap - INT TERM HUP EXIT
+  cleanup_setup
+  exit "$code"
+}
+
+# A setup step that fails under set -e exits through this trap, so the run folder goes too.
+trap cleanup_setup EXIT
+trap 'on_setup_stop 130' INT
+trap 'on_setup_stop 143' TERM
+if [ "${TEST_POOL_HUP_IGNORED:-}" != "1" ]; then
+  trap 'on_setup_stop 129' HUP
+fi
+
+export NODE_OPTIONS="${NODE_OPTIONS:-} --disable-warning=ExperimentalWarning"
+# Keep the packed Pi run from leaving transpiled modules in its temporary folder.
+export JITI_FS_CACHE=false
+export NODE_COMPILE_CACHE="$run_root/cache/node"
+mkdir "$run_root/cache"
+
+# Verify the pool interpreter exists before exec (bash 3.2 with an EXIT trap turns a
+# failed exec into exit 0).
+if ! command -v node >/dev/null 2>&1; then
+  printf '%s: interpreter not found: node\n' "$0" >&2
+  exit 127
+fi
+
+# Forward --only and --results-fd unchanged. Clear setup traps immediately before exec.
+trap - INT TERM HUP EXIT
+exec node "$repo_root/script/test-pool.mjs" --run-root "$run_root" --own "$run_root" "$@"

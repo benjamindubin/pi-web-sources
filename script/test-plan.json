@@ -1,0 +1,10 @@
+{
+  "schema": "test-plan.v1",
+  "inputs": { "programs": ["pi"] },
+  "jobs": [
+    { "name": "check", "command": ["script/check"], "checker": true, "cost": 20 },
+    { "name": "package", "node-test": "test/installed/*.test.mjs", "cost": 20 },
+    { "name": "unit", "node-test": "test/unit/*.test.mjs" },
+    { "name": "integration", "node-test": "test/integration/*.test.mjs" }
+  ]
+}

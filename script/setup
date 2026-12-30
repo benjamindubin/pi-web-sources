@@ -1,0 +1,14 @@
+#!/usr/bin/env sh
+set -eu
+cd "$(dirname "$0")/.."
+if [ "${1-}" = "--uninstall" ] && [ "$#" -eq 1 ]; then
+  pi uninstall "$PWD"
+elif [ "${1-}" = "--check" ] && [ "$#" -eq 1 ]; then
+  exec node script/setup-check.mjs
+elif [ "$#" -eq 0 ]; then
+  npm ci --omit=dev --omit=peer --ignore-scripts
+  pi install "$PWD"
+else
+  printf "%s\n" "Usage: script/setup [--check | --uninstall]" >&2
+  exit 2
+fi

@@ -1,0 +1,9 @@
+{
+  "setupCheckLockUnreadable": "script/setup --check: package-lock.json could not be read: {error}",
+  "setupCheckLockNoVersions": "script/setup --check: the lockfile can't establish installed versions, because it has no packages map. Run npm install with npm 7 or later to rewrite it, then script/setup.",
+  "setupCheckMissing": "script/setup --check: {name} is not installed, and the lockfile has {version}. Run script/setup.",
+  "setupCheckVersion": "script/setup --check: {name} {found} is installed, but the lockfile has {version}. Run script/setup.",
+  "setupCheckPiFailed": "script/setup --check: pi list failed: {said}",
+  "setupCheckNotListed": "script/setup --check: Pi does not list this checkout ({checkout}). Run script/setup.",
+  "setupCheckInstalled": "pi-web-sources is installed in Pi from {checkout}, with the locked packages."
+}

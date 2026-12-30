@@ -1,0 +1,113 @@
+# Runs script/test --installed on fresh machines: format, lint, types, shell scripts, secrets, code security, dependency
+# vulnerabilities, the package check and the credential-free tests, including the packed install in test/installed,
+# with every system checker required. Linux runs it for every push. macOS runs it only after a push to main or when
+# started by hand, to save CI minutes. The final check job is the status a pull request waits for: it passes when
+# Linux passed and macOS passed or did not run. A newer push to the same branch cancels the run still going. Live
+# requests run with script/bench on a computer with Pi installed, not here.
+# Every action is pinned to a commit. Each downloaded binary is checked against its SHA-256, and Semgrep is
+# pinned to an exact version.
+name: check
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CHECK_REQUIRE_ALL: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the system checkers
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          mkdir -p checkers
+          fetch() {
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 -o "$2" "$1"
+            printf '%s  %s\n' "$3" "$2" | sha256sum --check --strict
+          }
+          fetch https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            gitleaks.tar.gz 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          tar -xzf gitleaks.tar.gz -C checkers gitleaks
+          fetch https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz \
+            shellcheck.tar.xz 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+          tar -xJf shellcheck.tar.xz -C checkers --strip-components=1 shellcheck-v0.11.0/shellcheck
+          fetch https://github.com/google/osv-scanner/releases/download/v2.7.0/osv-scanner_linux_amd64 \
+            checkers/osv-scanner 160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b
+          fetch https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_linux_amd64 \
+            checkers/shfmt 76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf
+          chmod +x checkers/osv-scanner checkers/shfmt
+          printf '%s\n' "$RUNNER_TEMP/checkers" >>"$GITHUB_PATH"
+          python -m pip install --quiet semgrep==1.184.0
+      - run: npm ci
+      - run: script/test --installed
+
+  macos:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      CHECK_REQUIRE_ALL: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the system checkers
+        run: |
+          set -eu
+          mkdir -p "$HOME/bin"
+          cd "$RUNNER_TEMP"
+          fetch() { curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 -o "$2" "$1"; echo "$3  $2" | shasum -a 256 --check --strict; }
+          fetch https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz \
+            gitleaks.tar.gz b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
+          tar -xzf gitleaks.tar.gz gitleaks && mv gitleaks "$HOME/bin/"
+          fetch https://github.com/google/osv-scanner/releases/download/v2.7.0/osv-scanner_darwin_arm64 \
+            osv-scanner d4926ef8da134332543be276dff157e4c170f99ad91fc48e89448a8816bdf70b
+          chmod +x osv-scanner && mv osv-scanner "$HOME/bin/"
+          fetch https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.xz \
+            shellcheck.tar.xz 56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79
+          tar -xJf shellcheck.tar.xz && mv shellcheck-v0.11.0/shellcheck "$HOME/bin/"
+          fetch https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_darwin_arm64 \
+            shfmt b7c872db63553ccffc7253aba3ed7d4885a27d83f1ba567b1138c6315a5847e5
+          chmod +x shfmt && mv shfmt "$HOME/bin/"
+          python -m pip install --quiet semgrep==1.184.0
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: script/test --installed
+
+  check:
+    needs: [linux, macos]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Linux passed, and macOS passed or did not run
+        env:
+          LINUX: ${{ needs.linux.result }}
+          MACOS: ${{ needs.macos.result }}
+        run: |
+          echo "linux: $LINUX, macos: $MACOS"
+          [ "$LINUX" = success ] && { [ "$MACOS" = success ] || [ "$MACOS" = skipped ]; }

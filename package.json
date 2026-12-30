@@ -1,0 +1,61 @@
+{
+  "name": "pi-web-sources",
+  "version": "1.0.0",
+  "description": "Lets Pi search the web, read public pages and PDFs, and check whether a page contains a quotation.",
+  "type": "module",
+  "scripts": {
+    "test": "script/test",
+    "check": "script/check"
+  },
+  "keywords": [
+    "pi-package",
+    "web-search",
+    "web-fetch"
+  ],
+  "author": "Elevate Insight Consulting LLC",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/benjamindubin/pi-web-sources.git"
+  },
+  "bugs": {
+    "url": "https://github.com/benjamindubin/pi-web-sources/issues"
+  },
+  "homepage": "https://github.com/benjamindubin/pi-web-sources#readme",
+  "files": [
+    "index.ts",
+    "lib",
+    "CHANGELOG.md",
+    "docs/*.md"
+  ],
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@types/node": "22.20.5",
+    "publint": "0.3.25",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "linkedom": "^0.18.15",
+    "parse5": "^8.1.1",
+    "undici": "^8.9.0",
+    "unpdf": "^1.6.2"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.1",
+    "htmlparser2": "12.0.0",
+    "minimatch": "11.0.27",
+    "semver": "7.8.6"
+  }
+}

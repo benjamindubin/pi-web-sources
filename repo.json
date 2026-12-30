@@ -1,0 +1,157 @@
+{
+  "schema": "badaios.repo.v1",
+  "name": "pi-web-sources",
+  "description": "Lets Pi search the web, read public pages and PDFs, and check whether a page contains a quotation.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "visibility": "public",
+  "badaios_settings": "none",
+  "needs": [
+    {
+      "name": "linkedom",
+      "version": "0.18.15",
+      "origin": "third-party"
+    },
+    {
+      "name": "parse5",
+      "version": "8.1.1",
+      "origin": "third-party"
+    },
+    {
+      "name": "unpdf",
+      "version": "1.6.2",
+      "origin": "third-party"
+    },
+    {
+      "name": "undici",
+      "version": "8.9.0",
+      "origin": "third-party"
+    },
+    {
+      "name": "typescript",
+      "version": "7.0.2",
+      "origin": "third-party"
+    },
+    {
+      "name": "Node",
+      "version": "22.19.0",
+      "origin": "third-party"
+    },
+    {
+      "name": "@earendil-works/pi-coding-agent",
+      "version": "1.5.2",
+      "origin": "third-party"
+    },
+    {
+      "name": "typebox",
+      "version": "1.0.0",
+      "origin": "third-party"
+    },
+    {
+      "name": "@biomejs/biome",
+      "version": "2.6.8",
+      "origin": "third-party"
+    },
+    {
+      "name": "@types/node",
+      "version": "22.20.5",
+      "origin": "third-party"
+    },
+    {
+      "name": "publint",
+      "version": "0.3.25",
+      "origin": "third-party"
+    },
+    {
+      "name": "git",
+      "version": "2.23",
+      "origin": "third-party"
+    },
+    {
+      "name": "gh",
+      "version": "2.0.0",
+      "origin": "third-party"
+    },
+    {
+      "name": "shfmt",
+      "version": "3.14.1",
+      "origin": "third-party"
+    },
+    {
+      "name": "ShellCheck",
+      "version": "0.11.0",
+      "origin": "third-party"
+    },
+    {
+      "name": "gitleaks",
+      "version": "8.30.1",
+      "origin": "third-party"
+    },
+    {
+      "name": "Semgrep",
+      "version": "1.184.0",
+      "origin": "third-party"
+    },
+    {
+      "name": "curl",
+      "version": "7.0",
+      "origin": "third-party"
+    },
+    {
+      "name": "osv-scanner",
+      "version": "2.7.0",
+      "origin": "third-party"
+    }
+  ],
+  "commands": [],
+  "pi_tools": [
+    {
+      "name": "WebSearch",
+      "does": "Find public sources. Sends the query to a public search provider, so never pass confidential, private, or secret terms. Results contain search snippets, not verified quotations."
+    },
+    {
+      "name": "WebFetch",
+      "does": "Read an exact public URL supplied by the user or returned by a tool in this run. Never guess or construct a URL from a title or reference number. A failed or empty direct read may send the URL to a hosted reader, so never pass private or secret-bearing URLs. Saves extracted text in this run for get_search_content."
+    },
+    {
+      "name": "source_check",
+      "does": "Find a verbatim passage on a public page. Without a URL, the claim is sent to a public search provider to find candidate pages, so never pass confidential, private, or secret terms. A failed or empty direct read may send the URL to a hosted reader, so never pass private, unlisted, or secret-bearing URLs. A match locates evidence. It does not decide whether the claim is true."
+    },
+    {
+      "name": "get_search_content",
+      "does": "Read saved text from this run without a network request. Use findText to locate a passage."
+    }
+  ],
+  "slash_commands": [],
+  "preferences": [
+    {
+      "key": "PI_WEB_SOURCES_SEARCH_PROVIDER",
+      "question": "Which one search provider should queries use, instead of the built-in order?",
+      "default": null
+    },
+    {
+      "key": "PI_WEB_SOURCES_SEARCH_PROXY",
+      "question": "Which proxy should carry search queries?",
+      "default": null
+    },
+    {
+      "key": "PI_WEB_SOURCES_PDF_MAX_PAGES",
+      "question": "How many pages should local PDF extraction read?",
+      "default": 500
+    },
+    {
+      "key": "PI_WEB_SOURCES_MAX_RESPONSE_MIB",
+      "question": "How large may a decoded response be in MiB?",
+      "default": 20
+    },
+    {
+      "key": "PI_WEB_SOURCES_TIMEOUT_MS",
+      "question": "How long may a network read take in milliseconds?",
+      "default": 30000
+    }
+  ],
+  "secrets": [],
+  "owner_steps": [],
+  "hooks": [],
+  "jobs": []
+}
