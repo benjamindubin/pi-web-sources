@@ -463,7 +463,7 @@ export function registerWebSources(
 
   // Not while Pi loads its extensions: Pi does not start when two of them then add a tool of the same name.
   let added = false;
-  pi.on("session_start", (_event, ctx) => {
+  pi.on("session_start", (_event, ctx: ExtensionContext) => {
     if (added) return;
     const taken = pi.getAllTools().filter((other) => tools.some((tool) => tool.name === other.name));
     const free = tools.filter((tool) => !taken.some((other) => other.name === tool.name));
@@ -472,8 +472,22 @@ export function registerWebSources(
     if (taken.length) ctx.ui.notify(takenNotice(works ? "webToolsLeftOut" : "webToolsOff", taken), "warning");
     if (!works) return;
     added = true;
-    for (const tool of free) pi.registerTool(tool);
+    // Pi turns a late tool on, even one that the person switched off in this session. With defaultActive false, it
+    // turns on a tool that the session knows only when it was on there.
+    const known = knownTools(ctx);
+    for (const tool of free) pi.registerTool(known.has(tool.name) ? { ...tool, defaultActive: false } : tool);
   });
+}
+
+/** The tools that this session has turned on or off at any time. Pi keeps both in its system messages. */
+function knownTools(ctx: ExtensionContext): Set<string> {
+  const names = new Set<string>();
+  for (const entry of ctx.sessionManager.getBranch()) {
+    if (entry.type !== "message" || entry.message.role !== "system") continue;
+    for (const { name } of [...(entry.message.toolsAdded ?? []), ...(entry.message.toolsRemoved ?? [])])
+      names.add(name);
+  }
+  return names;
 }
 
 /** Say which names other packages have already, and where those tools come from. */

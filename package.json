@@ -1,6 +1,6 @@
 {
   "name": "pi-web-sources",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Lets Pi search the web, read public pages and PDFs, and check whether a page contains a quotation.",
   "type": "module",
   "scripts": {

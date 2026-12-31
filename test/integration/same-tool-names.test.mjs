@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import webSources from "../../index.ts";
 import { startPi, webTools, withTemp } from "../helpers/pi.mjs";
@@ -127,4 +129,68 @@ test("two copies of this package give the four tools once", async () =>
     assert.deepEqual(active.filter((name) => webTools.includes(name)).sort(), webTools);
     assert.equal(told.length, 1);
     session.dispose();
+  }));
+
+/** Opens the session of a folder in a new Pi, with a stand-in model. A prompt writes the active tools into the session. */
+async function resumable(t, temp) {
+  const answer = { id: "test", choices: [{ index: 0, delta: { content: "Ready." }, finish_reason: "stop" }] };
+  const body = `data: ${JSON.stringify(answer)}\n\ndata: [DONE]\n\n`;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(body, { headers: { "content-type": "text/event-stream" } }),
+  );
+  const model = {
+    id: "stand-in",
+    name: "Stand-in",
+    reasoning: false,
+    input: ["text"],
+    contextWindow: 100000,
+    maxTokens: 1000,
+  };
+  const provider = { baseUrl: "http://127.0.0.1:1/v1", api: "openai-completions", apiKey: "none", models: [model] };
+  await mkdir(join(temp, "agent"), { recursive: true });
+  await writeFile(join(temp, "agent", "models.json"), JSON.stringify({ providers: { "stand-in": provider } }));
+  const { SessionManager } = await import("@earendil-works/pi-coding-agent");
+  let file;
+  return async (extensionFactories = [webSources]) => {
+    const sessionManager = file
+      ? SessionManager.open(file)
+      : SessionManager.create(join(temp, "project"), join(temp, "sessions"));
+    const { session } = await startPi(temp, { extensionFactories, sessionManager, uiContext: { notify: () => {} } });
+    t.after(() => session.dispose());
+    if (!session.model) await session.setModel(session.modelRegistry.find("stand-in", "stand-in"));
+    file = sessionManager.getSessionFile();
+    return {
+      session,
+      on: () =>
+        session
+          .getActiveToolNames()
+          .filter((name) => webTools.includes(name))
+          .sort(),
+    };
+  };
+}
+
+test("a tool that the person switched off stays off when the session is resumed or reloaded, and the others stay on", async (t) =>
+  withTemp(async (temp) => {
+    const open = await resumable(t, temp);
+    const first = await open();
+    await first.session.prompt("Begin.");
+    assert.deepEqual(first.on(), webTools);
+    first.session.setActiveToolsByName(first.session.getActiveToolNames().filter((name) => name !== "WebSearch"));
+    await first.session.prompt("Go on.");
+    const rest = webTools.filter((name) => name !== "WebSearch");
+    const again = await open();
+    assert.deepEqual(again.on(), rest, "resumed");
+    await again.session.reload();
+    assert.deepEqual(again.on(), rest, "reloaded");
+  }));
+
+test("a session that began without this package gets its tools", async (t) =>
+  withTemp(async (temp) => {
+    const open = await resumable(t, temp);
+    const first = await open([]);
+    await first.session.prompt("Begin.");
+    assert.deepEqual((await open()).on(), webTools);
   }));
