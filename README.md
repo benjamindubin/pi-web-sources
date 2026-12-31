@@ -21,6 +21,17 @@ pi install npm:pi-web-sources
 
 Start Pi, or run `/reload` in an open session. An npm install needs no setup script.
 
+### If another package has the same tools
+
+When another package already has a tool named `WebSearch`, `WebFetch` or `source_check`, pi-web-sources leaves that one out, and its other tools work. When another package has `get_search_content`, pi-web-sources stays off, because its other tools need its own. A notice at the start of Pi names the tools and the package they come from.
+
+[pi-web-access](https://github.com/nicobailon/pi-web-access) has `get_search_content`. To change over from it, remove it first:
+
+```sh
+pi remove npm:pi-web-access
+pi install npm:pi-web-sources
+```
+
 ### Install from a clone instead
 
 ```sh

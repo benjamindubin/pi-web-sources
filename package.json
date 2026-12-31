@@ -1,6 +1,6 @@
 {
   "name": "pi-web-sources",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Lets Pi search the web, read public pages and PDFs, and check whether a page contains a quotation.",
   "type": "module",
   "scripts": {
@@ -24,6 +24,7 @@
   "homepage": "https://github.com/benjamindubin/pi-web-sources#readme",
   "files": [
     "index.ts",
+    "messages.json",
     "lib",
     "CHANGELOG.md",
     "docs/*.md"

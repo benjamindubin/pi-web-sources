@@ -16,7 +16,10 @@ export async function withTemp(callback) {
   }
 }
 
-export async function startPi(temp, { pi, extensionFactories, packagePath, sessionManager, sessionDir } = {}) {
+export async function startPi(
+  temp,
+  { pi, extensionFactories, packagePath, sessionManager, sessionDir, uiContext } = {},
+) {
   const { createAgentSession, DefaultResourceLoader, SessionManager, SettingsManager } =
     pi ?? (await import("@earendil-works/pi-coding-agent"));
   const cwd = join(temp, "project");
@@ -41,7 +44,7 @@ export async function startPi(temp, { pi, extensionFactories, packagePath, sessi
     sessionManager:
       sessionManager ?? (sessionDir ? SessionManager.create(cwd, sessionDir) : SessionManager.inMemory(cwd)),
   });
-  await session.bindExtensions({});
+  await session.bindExtensions(uiContext ? { uiContext } : {});
   assert.deepEqual(loader.getExtensions().errors, []);
   return { session, loader };
 }

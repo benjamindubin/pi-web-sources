@@ -2,7 +2,7 @@
   "schema": "badaios.repo.v1",
   "name": "pi-web-sources",
   "description": "Lets Pi search the web, read public pages and PDFs, and check whether a page contains a quotation.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "visibility": "public",
   "badaios_settings": "none",
