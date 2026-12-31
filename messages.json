@@ -1,4 +1,5 @@
 {
+  "webToolsLeftOut": "pi-web-sources works without these tools, because your Pi already has them: {tools}. They come from {from}. To use the ones of pi-web-sources, remove that package and start Pi again.",
   "webToolsOff": "pi-web-sources is off, because your Pi already has these tools: {tools}. They come from {from}. To use pi-web-sources, remove that package and start Pi again.",
   "setupCheckLockUnreadable": "script/setup --check: package-lock.json could not be read: {error}",
   "setupCheckLockNoVersions": "script/setup --check: the lockfile can't establish installed versions, because it has no packages map. Run npm install with npm 7 or later to rewrite it, then script/setup.",

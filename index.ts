@@ -466,22 +466,25 @@ export function registerWebSources(
   pi.on("session_start", (_event, ctx) => {
     if (added) return;
     const taken = pi.getAllTools().filter((other) => tools.some((tool) => tool.name === other.name));
-    if (taken.length) {
-      // All or none: a search or a page is read on with get_search_content, which knows only this package's IDs.
-      ctx.ui.notify(offNotice(taken), "warning");
-      return;
-    }
+    const free = tools.filter((tool) => !taken.some((other) => other.name === tool.name));
+    // The other three save what they find for get_search_content, and another package's tool does not know those IDs.
+    const works = free.length > 1 && free.some((tool) => tool.name === "get_search_content");
+    if (taken.length) ctx.ui.notify(takenNotice(works ? "webToolsLeftOut" : "webToolsOff", taken), "warning");
+    if (!works) return;
     added = true;
-    for (const tool of tools) pi.registerTool(tool);
+    for (const tool of free) pi.registerTool(tool);
   });
 }
 
-/** Say which tools of other packages keep this one off, and where they come from. */
-function offNotice(taken: ReturnType<ExtensionAPI["getAllTools"]>): string {
-  const { webToolsOff } = JSON.parse(readFileSync(new URL("./messages.json", import.meta.url), "utf8"));
+/** Say which names other packages have already, and where those tools come from. */
+function takenNotice(key: "webToolsLeftOut" | "webToolsOff", taken: ReturnType<ExtensionAPI["getAllTools"]>): string {
+  const messages = JSON.parse(readFileSync(new URL("./messages.json", import.meta.url), "utf8"));
+  // The address of a package can hold a password, so only a plain npm name is shown as it was typed.
   const from = taken.map(({ sourceInfo }) =>
-    /^(npm|git):/.test(sourceInfo.source) ? sourceInfo.source : sourceInfo.path,
+    /^npm:(@[\w.-]+\/)?[\w.-]+(@[\w.^~-]+)?$/.test(sourceInfo.source) ? sourceInfo.source : sourceInfo.path,
   );
   const list = (values: string[]) => [...new Set(values)].join(", ");
-  return webToolsOff.replace("{tools}", () => list(taken.map(({ name }) => name))).replace("{from}", () => list(from));
+  return messages[key]
+    .replace("{tools}", () => list(taken.map(({ name }) => name)))
+    .replace("{from}", () => list(from));
 }

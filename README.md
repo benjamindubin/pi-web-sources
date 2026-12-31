@@ -23,9 +23,9 @@ Start Pi, or run `/reload` in an open session. An npm install needs no setup scr
 
 ### If another package has the same tools
 
-pi-web-sources stays off while another package has a tool named `WebSearch`, `WebFetch`, `source_check` or `get_search_content`. It says so when Pi starts, and names that package.
+When another package already has a tool named `WebSearch`, `WebFetch` or `source_check`, pi-web-sources leaves that one out, and its other tools work. When another package has `get_search_content`, pi-web-sources stays off, because its other tools need its own. A notice at the start of Pi names the tools and the package they come from.
 
-[pi-web-access](https://github.com/nicobailon/pi-web-access) is one of them. To change over from it, remove it first:
+[pi-web-access](https://github.com/nicobailon/pi-web-access) has `get_search_content`. To change over from it, remove it first:
 
 ```sh
 pi remove npm:pi-web-access

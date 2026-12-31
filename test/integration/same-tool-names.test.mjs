@@ -56,6 +56,61 @@ for (const [when, extensions, names] of [
       }
     }));
 
+for (const [names, left] of [
+  [["source_check"], ["WebFetch", "WebSearch", "get_search_content"]],
+  [
+    ["WebFetch", "WebSearch"],
+    ["get_search_content", "source_check"],
+  ],
+])
+  test(`beside another package's ${names.join(" and ")}, the other tools of this package work`, async () =>
+    withTemp(async (temp) => {
+      for (const extensions of [
+        [loading(names), webSources],
+        [webSources, loading(names)],
+        [starting(names), webSources],
+      ]) {
+        const { session, told, active, ours } = await start(temp, extensions);
+        assert.deepEqual(ours, left);
+        for (const name of names) assert.equal(active.filter((one) => one === name).length, 1);
+        assert.equal(told.length, 1);
+        assert.match(told[0].message, /^pi-web-sources works without /);
+        for (const name of names) assert.ok(told[0].message.includes(name), told[0].message);
+        session.dispose();
+      }
+    }));
+
+test("get_search_content alone is not added, because no other tool would save anything for it", async () =>
+  withTemp(async (temp) => {
+    const { session, told, ours } = await start(temp, [loading(["WebSearch", "WebFetch", "source_check"]), webSources]);
+    assert.deepEqual(ours, []);
+    assert.match(told[0].message, /^pi-web-sources is off\b/);
+    session.dispose();
+  }));
+
+test("the notice names an npm package as Pi lists it, and never shows a password from a package's address", () => {
+  const path = "/somewhere/tools/index.ts";
+  for (const [source, shown] of [
+    ["npm:pi-web-access", "npm:pi-web-access"],
+    ["npm:@team/tools@1.2.3", "npm:@team/tools@1.2.3"],
+    ["git:https://user:example-password@example.org/team/tools.git", path],
+    ["https://user:example-password@example.org/team/tools.git", path],
+    ["npm:tools@git+https://user:example-password@example.org/team/tools.git", path],
+  ]) {
+    let startSession;
+    const told = [];
+    webSources({
+      on: (_name, handler) => (startSession = handler),
+      registerTool: () => {},
+      getAllTools: () => [{ name: "get_search_content", sourceInfo: { source, path } }],
+    });
+    startSession({}, { ui: { notify: (message) => told.push(message) } });
+    assert.equal(told.length, 1);
+    assert.ok(told[0].includes(`come from ${shown}.`), told[0]);
+    assert.ok(!told[0].includes("example-password"), told[0]);
+  }
+});
+
 test("alone, or beside other names, the four tools are there and nothing is said", async () =>
   withTemp(async (temp) => {
     for (const extensions of [[webSources], [loading(["web_search"]), webSources]]) {
