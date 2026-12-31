@@ -108,6 +108,8 @@ The list of pages and errors from a check or a failed call has the same limit. T
 
 Saved text is in memory only, for the current session. The tool results themselves stay in Pi's saved sessions like any other tool result.
 
+A tool that you switched off in a session stays off when you resume or reload it. For that, the session holds one entry, `pi-web-sources-tools-added`, with the names of the tools that were on. A program that embeds Pi can start it without the built-in tools and then name one of them. Pi does not tell an extension about that, so the web tools stay off when such a program resumes a session.
+
 ## Failures
 
 Pi marks a failed call as an error. `source_check` fails when it could read none of the pages. A search without results is an ordinary result, and so is a passage that is missing from at least one page that was read. The result then also names each page that could not be read. When a connection fails, the message gives the cause.

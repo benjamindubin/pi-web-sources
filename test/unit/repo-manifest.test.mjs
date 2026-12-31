@@ -42,6 +42,7 @@ async function deriveCodeKeys() {
     on: (/** @type {string} */ _event, /** @type {(event: object, ctx: object) => void} */ start) =>
       start({}, { sessionManager: { getBranch: () => [] } }),
     getAllTools: () => [],
+    getActiveTools: () => [],
     registerTool: (/** @type {any} */ tool) => {
       keys.push(JSON.stringify(["pi-tool", manifest.name, tool.name]));
     },
