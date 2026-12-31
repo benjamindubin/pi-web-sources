@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import webSources from "../../index.ts";
 import { startPi, webTools, withTemp } from "../helpers/pi.mjs";
@@ -127,4 +129,172 @@ test("two copies of this package give the four tools once", async () =>
     assert.deepEqual(active.filter((name) => webTools.includes(name)).sort(), webTools);
     assert.equal(told.length, 1);
     session.dispose();
+  }));
+
+/** Opens the session of a folder in a new Pi, with a stand-in model. A prompt writes the active tools into the session. */
+async function resumable(t, temp) {
+  const answer = { id: "test", choices: [{ index: 0, delta: { content: "Ready." }, finish_reason: "stop" }] };
+  const body = `data: ${JSON.stringify(answer)}\n\ndata: [DONE]\n\n`;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(body, { headers: { "content-type": "text/event-stream" } }),
+  );
+  const model = {
+    id: "stand-in",
+    name: "Stand-in",
+    reasoning: false,
+    input: ["text"],
+    contextWindow: 100000,
+    maxTokens: 1000,
+  };
+  const provider = { baseUrl: "http://127.0.0.1:1/v1", api: "openai-completions", apiKey: "none", models: [model] };
+  await mkdir(join(temp, "agent"), { recursive: true });
+  await writeFile(join(temp, "agent", "models.json"), JSON.stringify({ providers: { "stand-in": provider } }));
+  const { SessionManager } = await import("@earendil-works/pi-coding-agent");
+  let file;
+  return async (extensionFactories = [webSources], how = {}) => {
+    const sessionManager = file
+      ? SessionManager.open(file)
+      : SessionManager.create(join(temp, "project"), join(temp, "sessions"));
+    const { session } = await startPi(temp, {
+      extensionFactories,
+      sessionManager,
+      uiContext: { notify: () => {} },
+      ...how,
+    });
+    t.after(() => session.dispose());
+    if (!session.model) await session.setModel(session.modelRegistry.find("stand-in", "stand-in"));
+    file = sessionManager.getSessionFile();
+    return {
+      session,
+      on: () =>
+        session
+          .getActiveToolNames()
+          .filter((name) => webTools.includes(name))
+          .sort(),
+    };
+  };
+}
+
+test("a tool that the person switched off stays off when the session is resumed or reloaded, and the others stay on", async (t) =>
+  withTemp(async (temp) => {
+    const open = await resumable(t, temp);
+    const first = await open();
+    await first.session.prompt("Begin.");
+    assert.deepEqual(first.on(), webTools);
+    first.session.setActiveToolsByName(first.session.getActiveToolNames().filter((name) => name !== "WebSearch"));
+    await first.session.prompt("Go on.");
+    const rest = webTools.filter((name) => name !== "WebSearch");
+    const again = await open();
+    assert.deepEqual(again.on(), rest, "resumed");
+    await again.session.reload();
+    assert.deepEqual(again.on(), rest, "reloaded");
+  }));
+
+test("a session that began without this package gets its tools", async (t) =>
+  withTemp(async (temp) => {
+    const open = await resumable(t, temp);
+    const first = await open([]);
+    await first.session.prompt("Begin.");
+    assert.deepEqual((await open()).on(), webTools);
+    assert.deepEqual((await open()).on(), webTools, "opened again without a request in between");
+  }));
+
+/** A tool that Pi loads the normal way. In every way to start Pi, ours has to be on or off exactly like this one. */
+const TWIN = "twin";
+
+/** @type {Record<string, {tools?: string[], noTools?: "builtin", excludeTools?: string[]}>} */
+const WAYS = {
+  "as usual": {},
+  "both taken away": { tools: ["-WebSearch", `-${TWIN}`] },
+  "only these tools": { tools: ["read", "WebSearch", TWIN] },
+  "both excluded": { excludeTools: ["WebSearch", TWIN] },
+  "no built-in tools": { noTools: "builtin" },
+  "no built-in tools, and both named": { noTools: "builtin", tools: ["+WebSearch", `+${TWIN}`] },
+  "no built-in tools but one": { noTools: "builtin", tools: ["+read"] },
+};
+
+for (const cli of [true, false])
+  test(`a resumed tool is on or off like one that Pi loads normally, ${cli ? "in Pi itself" : "in a program that embeds Pi"}`, async (t) =>
+    withTemp(async (temp) => {
+      let count = 0;
+      const argv = [...process.argv];
+      t.after(() => (process.argv = argv));
+      /** @type {string[]} */
+      const other = [];
+      for (const [began, first] of Object.entries(WAYS).filter(
+        ([, how]) => !how.excludeTools && !how.tools?.includes(`-${TWIN}`),
+      ))
+        for (const off of [false, true])
+          for (const [resumed, again] of Object.entries(WAYS)) {
+            const open = await resumable(t, join(temp, `${count++}`));
+            const start = async (/** @type {typeof first} */ how) => {
+              process.argv = cli
+                ? [
+                    ...argv,
+                    ...(how.noTools ? ["--no-builtin-tools"] : []),
+                    ...(how.tools ? ["--tools", how.tools.join(",")] : []),
+                  ]
+                : argv;
+              const { session } = await open([loading([TWIN]), webSources], how);
+              const both = () => {
+                const names = session.getActiveToolNames();
+                return { ours: names.includes("WebSearch"), twin: names.includes(TWIN) };
+              };
+              return { session, both };
+            };
+            const one = await start(first);
+            await one.session.prompt("Begin.");
+            if (off) {
+              one.session.setActiveToolsByName(
+                one.session.getActiveToolNames().filter((name) => !["WebSearch", TWIN].includes(name)),
+              );
+              await one.session.prompt("Go on.");
+            }
+            const two = await start(again);
+            const at = `${began} -> ${off ? "off -> " : ""}${resumed}`;
+            const { ours, twin } = two.both();
+            // A program that embeds Pi can leave out the built-in tools without a flag that we could read. A tool that
+            // was off stays off there.
+            const wanted = off && !cli && again.noTools ? false : twin;
+            if (ours !== wanted) other.push(`${at}: ours ${ours ? "on" : "off"}`);
+            await two.session.reload();
+            // A reload changes nothing here. Pi turns a normally loaded tool on again, also one that was off.
+            if (two.both().ours !== ours) other.push(`${at}, reloaded: ours ${ours ? "off" : "on"}`);
+          }
+      // These cases differ from Pi in such a program, because an extension is not told how it was started.
+      const embedded = [
+        "as usual -> no built-in tools but one: ours off",
+        "only these tools -> no built-in tools but one: ours off",
+        "no built-in tools -> both taken away: ours on",
+        "no built-in tools, and both named -> both taken away: ours on",
+        "no built-in tools but one -> no built-in tools but one: ours off",
+      ];
+      assert.deepEqual(other, cli ? [] : embedded);
+    }));
+
+test("a tool that was switched off before the first request stays off when the session is reloaded or resumed", async (t) =>
+  withTemp(async (temp) => {
+    const open = await resumable(t, temp);
+    const first = await open();
+    const rest = webTools.filter((name) => name !== "WebSearch");
+    first.session.setActiveToolsByName(first.session.getActiveToolNames().filter((name) => name !== "WebSearch"));
+    await first.session.reload();
+    assert.deepEqual(first.on(), rest, "reloaded");
+    await first.session.prompt("Begin.");
+    assert.deepEqual((await open()).on(), rest, "resumed");
+  }));
+
+test("words of a message are not read as Pi's options", async (t) =>
+  withTemp(async (temp) => {
+    const argv = process.argv;
+    t.after(() => (process.argv = argv));
+    const open = await resumable(t, temp);
+    const first = await open();
+    await first.session.prompt("Begin.");
+    first.session.setActiveToolsByName(first.session.getActiveToolNames().filter((name) => name !== "WebSearch"));
+    await first.session.prompt("Go on.");
+    process.argv = [...argv, "-c", "--", "--no-builtin-tools"];
+    assert.ok(!(await open()).on().includes("WebSearch"));
   }));

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, SessionEntry, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { type Static, type TObject, Type } from "typebox";
 import { excerptGap, type HostedPage, type HostedProvider, ProviderError, readHosted } from "./lib/hosted.ts";
 import { defaultPdfMaxPages, fetchPage, type Page, ReadError } from "./lib/page.ts";
@@ -463,7 +463,7 @@ export function registerWebSources(
 
   // Not while Pi loads its extensions: Pi does not start when two of them then add a tool of the same name.
   let added = false;
-  pi.on("session_start", (_event, ctx) => {
+  pi.on("session_start", (event, ctx: ExtensionContext) => {
     if (added) return;
     const taken = pi.getAllTools().filter((other) => tools.some((tool) => tool.name === other.name));
     const free = tools.filter((tool) => !taken.some((other) => other.name === tool.name));
@@ -472,8 +472,57 @@ export function registerWebSources(
     if (taken.length) ctx.ui.notify(takenNotice(works ? "webToolsLeftOut" : "webToolsOff", taken), "warning");
     if (!works) return;
     added = true;
-    for (const tool of free) pi.registerTool(tool);
+    // Pi turns a late tool on, even one that the person switched off in this session. With defaultActive false, it
+    // turns on a tool that the session knows only when it was on there.
+    const restored = restoredTools(pi, ctx, event.reason === "reload");
+    for (const tool of free) pi.registerTool(restored.has(tool.name) ? { ...tool, defaultActive: false } : tool);
+    const known = ctx.sessionManager.getBranch().flatMap(addedTools);
+    const active = pi.getActiveTools();
+    const first = free.map(({ name }) => name).filter((name) => active.includes(name) && !known.includes(name));
+    if (first.length) pi.appendEntry(ADDED, { tools: first });
   });
+}
+
+/** The entry that names in a session the tools that this package turned on. Pi names them only with the first request. */
+const ADDED = "pi-web-sources-tools-added";
+
+/** The names in such an entry, and none for every other one. */
+const addedTools = (entry: SessionEntry): string[] =>
+  entry.type === "custom" && entry.customType === ADDED ? ((entry.data as { tools: string[] }).tools ?? []) : [];
+
+/**
+ * The tools of this session for which Pi itself knows whether they were on. Pi turns every other late tool on, and so it
+ * does with all of them when it did not restore the session's tools.
+ */
+function restoredTools(pi: ExtensionAPI, ctx: ExtensionContext, reload: boolean): Set<string> {
+  const mentioned = new Set<string>();
+  const on = new Set<string>();
+  // A tool that was there, and that a later request went out without: the person had switched it off before.
+  const added = new Set<string>();
+  for (const entry of ctx.sessionManager.getBranch()) {
+    for (const name of addedTools(entry)) added.add(name);
+    if (entry.type !== "message" || entry.message.role !== "system") continue;
+    for (const name of added) mentioned.add(name);
+    for (const { name } of entry.message.toolsRemoved ?? []) mentioned.add(name) && on.delete(name);
+    for (const { name } of entry.message.toolsAdded ?? []) mentioned.add(name) && on.add(name);
+  }
+  if (reload) for (const name of added) mentioned.add(name);
+  if (reload || mentioned.size === 0) return mentioned;
+  const end = process.argv.indexOf("--");
+  const options = end < 0 ? process.argv : process.argv.slice(0, end);
+  // With --no-builtin-tools, Pi restores nothing.
+  if (options.some((option) => option === "--no-builtin-tools" || option === "-nbt")) return new Set();
+  // A program that embeds Pi can ask for the same, and an extension is not told. When no built-in tool of the session is
+  // on, a tool that was on is turned on again, unless --tools takes it away. When the program names one built-in tool, this
+  // cannot be seen, and our tools stay off.
+  const active = new Set(pi.getActiveTools());
+  const builtIn = pi.getAllTools().filter(({ sourceInfo }) => sourceInfo.source === "builtin");
+  if (builtIn.some(({ name }) => on.has(name) && active.has(name))) return mentioned;
+  const listed = options.flatMap((value, i) =>
+    ["--tools", "-t"].includes(options[i - 1] ?? "") ? value.split(",").map((name) => name.trim()) : [],
+  );
+  for (const name of on) if (!listed.includes(`-${name}`)) mentioned.delete(name);
+  return mentioned;
 }
 
 /** Say which names other packages have already, and where those tools come from. */

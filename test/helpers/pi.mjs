@@ -18,7 +18,7 @@ export async function withTemp(callback) {
 
 export async function startPi(
   temp,
-  { pi, extensionFactories, packagePath, sessionManager, sessionDir, uiContext } = {},
+  { pi, extensionFactories, packagePath, sessionManager, sessionDir, uiContext, tools, noTools, excludeTools } = {},
 ) {
   const { createAgentSession, DefaultResourceLoader, SessionManager, SettingsManager } =
     pi ?? (await import("@earendil-works/pi-coding-agent"));
@@ -41,6 +41,9 @@ export async function startPi(
     agentDir,
     settingsManager,
     resourceLoader: loader,
+    tools,
+    noTools,
+    excludeTools,
     sessionManager:
       sessionManager ?? (sessionDir ? SessionManager.create(cwd, sessionDir) : SessionManager.inMemory(cwd)),
   });
