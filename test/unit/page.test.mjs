@@ -177,8 +177,13 @@ test("a heading does not run into the sentence after it", async () => {
     await read("<dl><dt>Fee</dt><dd>None</dd></dl><section>One</section><section>Two</section>"),
     "Fee\n\nNone\n\nOne\n\nTwo",
   );
+  assert.equal(
+    await read('<p><span class="heading">Fees.</span><span class="text">No fee is due.</span></p>'),
+    "Fees. No fee is due.",
+  );
   // Parts of one word or name stay together.
   for (const name of [
+    '<span class="heading-bold">Black</span><span class="heading-light">Rock Inc.</span>',
     "<span>Mac</span><span>Donald v. Smith</span>",
     "<span>MacDonald</span><span>s</span>",
     "<span>Black</span><span>Rock Inc. denied it.</span>",
