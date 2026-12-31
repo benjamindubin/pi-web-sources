@@ -289,5 +289,21 @@ test("the ellipsis that marks a left-out menu is no part of a quotation", async 
     const found = await call(session, "source_check", { claim: "Payment is \u2026 due.", url: source });
     assert.match(found, /^passage-found:/);
     assert.ok(found.includes("Payment is not due.") && found.includes("Example: Payment is \u2026 due."), found);
+    // The passage stands only in the footer, so the note says that WebFetch does not show it, and the saved text has it.
+    assert.ok(found.includes("not in the part that WebFetch shows"), found);
+    const saved = { responseId: responseId(found), findText: "Example: Payment" };
+    assert.match(await call(session, "get_search_content", saved), /^Saved page text\. Match at offset/);
+  });
+});
+
+test("a word that goes on in a left-out part is not a whole word", async () => {
+  const page = '<main><p>The payment<span role="navigation">s</span> are due.</p></main>';
+  await withPage(page, "text/html", async (session) => {
+    for (const [claim, expected] of [
+      ["The payment", /^missing-evidence:/],
+      ["The payments are due.", /^passage-found:/],
+      ["are due.", /^passage-found:/],
+    ])
+      assert.match(await call(session, "source_check", { claim, url: source }), expected, claim);
   });
 });

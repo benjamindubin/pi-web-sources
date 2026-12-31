@@ -16,6 +16,8 @@ export type Page = {
   viaPdf?: true;
   /** The text of the page's body, when the main part leaves some of it out. */
   body?: string;
+  /** The parts of `text` between the marks for what is left out, when there is more than one. */
+  pieces?: string[];
 };
 export const defaultPdfMaxPages = 500;
 
@@ -73,12 +75,13 @@ function separate(document: Document): void {
     element.after("\n\n");
   }
   // Law sites write a heading and its sentence as two spans without a space, and a style sheet sets them apart. Only a
-  // span whose class names a heading counts, and only before a capital, because sites also divide a name or a word,
-  // such as "Black" and "Rock Inc.", or "Non" and "binding".
+  // span whose class names a heading counts, and only before a capital in a span that is none, because sites also divide
+  // a name or a word, such as "Black" and "Rock Inc.", or "Non" and "binding".
   for (const heading of document.body.querySelectorAll("span[class*=heading]")) {
     const [last, next] = [heading.lastChild, heading.nextSibling];
     if (next?.nodeName !== "SPAN" || last?.nodeType !== 3 || next.firstChild?.nodeType !== 3) continue;
-    if (/\p{Ll}$/u.test(last.textContent ?? "") && /^\p{Lu}/u.test(next.firstChild.textContent ?? ""))
+    if ((next as Element).matches("[class*=heading]")) continue;
+    if (/\p{Ll}\.?$/u.test(last.textContent ?? "") && /^\p{Lu}/u.test(next.firstChild.textContent ?? ""))
       heading.after(" ");
   }
 }
@@ -99,7 +102,7 @@ function isHidden(element: Element): boolean {
   );
 }
 
-export function extractHtml(body: string, url: URL): Pick<Page, "title" | "text" | "body"> {
+export function extractHtml(body: string, url: URL): Pick<Page, "title" | "text" | "body" | "pieces"> {
   // HTML lets a page omit its html, head and body tags. Build the tree as a browser does first,
   // so a fragment, bare text and a page with implied tags all arrive with a head and a body.
   const { document } = parseHTML(serialize(parse(body)));
@@ -133,9 +136,12 @@ export function extractHtml(body: string, url: URL): Pick<Page, "title" | "text"
   }
   // Where something inside the text is left out, and between two main parts, an ellipsis stands, so that no new sentence
   // arises.
-  const pieces = parts.flatMap((part) => (part.textContent ?? "").split("\0")).map(tidy);
-  const text = pieces.filter(Boolean).join("\n\n\u2026\n\n") || whole;
-  return { title, text, ...(whole === text ? {} : { body: whole }) };
+  const pieces = parts
+    .flatMap((part) => (part.textContent ?? "").split("\0"))
+    .map(tidy)
+    .filter(Boolean);
+  const text = pieces.join("\n\n\u2026\n\n") || whole;
+  return { title, text, ...(whole === text ? {} : { body: whole }), ...(pieces.length > 1 ? { pieces } : {}) };
 }
 
 /** The encoding a byte order mark names. */

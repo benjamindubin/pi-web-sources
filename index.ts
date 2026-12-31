@@ -136,25 +136,29 @@ const refusedNote =
 
 /** Look for a quotation in a page's text, and then in what stands outside its main part. */
 function checkPage(page: ReadPage, quote: string) {
-  // An excerpt can begin and end anywhere, also inside a word.
-  const missing = page.excerpts
-    ? { start: true, end: true }
-    : { start: page.partial?.start, end: page.partial?.end || page.cut };
-  const find = (text: string) => findPassage(text, quote, { pdf: page.pdf !== undefined, missing });
-  // Words from two excerpts can be far apart on the page, so each excerpt is searched alone.
-  for (const text of page.excerpts ? page.text.split(excerptGap) : [page.text]) {
-    const found = find(text);
-    // An ellipsis for a left-out menu is not the page's own, so a match must also stand in the whole text. When the
-    // quotation has an ellipsis, only the whole text shows the right place.
-    const own = page.body === undefined ? found : find(page.body);
-    if (found && own) {
-      return { excerpt: (quote.includes("\u2026") ? own : found).excerpt, page, note: matchNote(found) };
+  const find = (text: string, missing: { start?: boolean; end?: boolean }) =>
+    findPassage(text, quote, { pdf: page.pdf !== undefined, missing });
+  const edges = { start: page.partial?.start, end: page.partial?.end || page.cut };
+  // A piece of the main part can end where a left-out part goes on with the same word, so a match must also stand in
+  // the text of the whole body.
+  const inBody = page.body === undefined ? undefined : find(page.body, edges);
+  if (page.body === undefined || inBody) {
+    // Words from two excerpts, or from both sides of a left-out part, do not stand together on the page, so each piece is
+    // searched alone. An excerpt can begin and end anywhere, also inside a word.
+    const pieces = page.excerpts ? page.text.split(excerptGap) : (page.pieces ?? [page.text]);
+    for (const [at, text] of pieces.entries()) {
+      const found = find(
+        text,
+        page.excerpts
+          ? { start: true, end: true }
+          : { start: at === 0 && edges.start, end: at === pieces.length - 1 && edges.end },
+      );
+      if (found) return { excerpt: found.excerpt, page: { ...page, pieces: undefined }, note: matchNote(found) };
     }
   }
-  const found = page.body === undefined ? undefined : find(page.body);
-  if (!found || page.body === undefined) return undefined;
-  const note = `\nFound in the whole text of the page's body, not in the part that WebFetch shows. Read it on the page, because a style sheet can hide it.${matchNote(found)}`;
-  return { excerpt: found.excerpt, page: { ...page, text: page.body, body: undefined }, note };
+  if (!inBody || page.body === undefined) return undefined;
+  const note = `\nFound in the whole text of the page's body, not in the part that WebFetch shows. Read it on the page, because a style sheet can hide it.${matchNote(inBody)}`;
+  return { excerpt: inBody.excerpt, page: { ...page, text: page.body, body: undefined, pieces: undefined }, note };
 }
 
 function pdfLimit(override: number | undefined): number {
@@ -334,7 +338,7 @@ export function registerWebSources(
     }),
     async ({ url, maxPdfPages }, save, _entries, signal) => {
       const page = await readPage(url, pdfLimit(maxPdfPages), signal);
-      const id = save("page", [{ ...page, body: undefined }]);
+      const id = save("page", [{ ...page, body: undefined, pieces: undefined }]);
       const pdf = page.pdf ? `\nPDF pages extracted: ${page.pdf.extracted} of ${page.pdf.total}.` : "";
       const { shown, next } = showEntries([page]);
       return result(

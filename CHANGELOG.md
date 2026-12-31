@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- `source_check` says when a quotation with an ellipsis stands only outside the main part of a page, such as in a footer. The saved text then holds the passage. Before, the note was missing, and `get_search_content` could not find the passage.
+- `source_check` finds a sentence after a heading that ends with a period, on law sites that write the two without a space. A name in two headings, such as "Black" and "Rock Inc.", stays one word.
+
 ## [1.0.2] - 2026-12-31
 
 - A tool that you switch off in a session stays off when you resume or reload that session. Version 1.0.1 turned it on again.
