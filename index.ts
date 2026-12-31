@@ -463,7 +463,7 @@ export function registerWebSources(
 
   // Not while Pi loads its extensions: Pi does not start when two of them then add a tool of the same name.
   let added = false;
-  pi.on("session_start", (_event, ctx: ExtensionContext) => {
+  pi.on("session_start", (event, ctx: ExtensionContext) => {
     if (added) return;
     const taken = pi.getAllTools().filter((other) => tools.some((tool) => tool.name === other.name));
     const free = tools.filter((tool) => !taken.some((other) => other.name === tool.name));
@@ -474,20 +474,34 @@ export function registerWebSources(
     added = true;
     // Pi turns a late tool on, even one that the person switched off in this session. With defaultActive false, it
     // turns on a tool that the session knows only when it was on there.
-    const known = knownTools(ctx);
-    for (const tool of free) pi.registerTool(known.has(tool.name) ? { ...tool, defaultActive: false } : tool);
+    const restored = restoredTools(pi, ctx, event.reason === "reload");
+    for (const tool of free) pi.registerTool(restored.has(tool.name) ? { ...tool, defaultActive: false } : tool);
   });
 }
 
-/** The tools that this session has turned on or off at any time. Pi keeps both in its system messages. */
-function knownTools(ctx: ExtensionContext): Set<string> {
-  const names = new Set<string>();
-  for (const entry of ctx.sessionManager.getBranch()) {
+/**
+ * The tools of this session for which Pi itself knows whether they were on. Pi turns every other late tool on, and so it
+ * does with all of them when it did not restore the session's tools.
+ */
+function restoredTools(pi: ExtensionAPI, context: ExtensionContext, reload: boolean): Set<string> {
+  const mentioned = new Set<string>();
+  const on = new Set<string>();
+  for (const entry of context.sessionManager.getBranch()) {
     if (entry.type !== "message" || entry.message.role !== "system") continue;
-    for (const { name } of [...(entry.message.toolsAdded ?? []), ...(entry.message.toolsRemoved ?? [])])
-      names.add(name);
+    for (const { name } of entry.message.toolsRemoved ?? []) mentioned.add(name) && on.delete(name);
+    for (const { name } of entry.message.toolsAdded ?? []) mentioned.add(name) && on.add(name);
   }
-  return names;
+  if (reload || mentioned.size === 0) return mentioned;
+  // With --no-builtin-tools, Pi restores nothing.
+  if (process.argv.some((flag) => flag === "--no-builtin-tools" || flag === "-nbt")) return new Set();
+  // A program that embeds Pi can ask for the same without the flag. Then no built-in tool of the session is on, and a
+  // tool that was on is turned on again, unless --tools takes it away.
+  const active = new Set(pi.getActiveTools());
+  const builtIn = pi.getAllTools().filter(({ sourceInfo }) => sourceInfo.source === "builtin");
+  if (builtIn.some(({ name }) => on.has(name) && active.has(name))) return mentioned;
+  const listed = process.argv.flatMap((words) => words.split(",").map((word) => word.trim()));
+  for (const name of on) if (!listed.includes(`-${name}`)) mentioned.delete(name);
+  return mentioned;
 }
 
 /** Say which names other packages have already, and where those tools come from. */

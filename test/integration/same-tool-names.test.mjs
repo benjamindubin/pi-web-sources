@@ -153,11 +153,16 @@ async function resumable(t, temp) {
   await writeFile(join(temp, "agent", "models.json"), JSON.stringify({ providers: { "stand-in": provider } }));
   const { SessionManager } = await import("@earendil-works/pi-coding-agent");
   let file;
-  return async (extensionFactories = [webSources]) => {
+  return async (extensionFactories = [webSources], how = {}) => {
     const sessionManager = file
       ? SessionManager.open(file)
       : SessionManager.create(join(temp, "project"), join(temp, "sessions"));
-    const { session } = await startPi(temp, { extensionFactories, sessionManager, uiContext: { notify: () => {} } });
+    const { session } = await startPi(temp, {
+      extensionFactories,
+      sessionManager,
+      uiContext: { notify: () => {} },
+      ...how,
+    });
     t.after(() => session.dispose());
     if (!session.model) await session.setModel(session.modelRegistry.find("stand-in", "stand-in"));
     file = sessionManager.getSessionFile();
@@ -194,3 +199,77 @@ test("a session that began without this package gets its tools", async (t) =>
     await first.session.prompt("Begin.");
     assert.deepEqual((await open()).on(), webTools);
   }));
+
+/** A tool that Pi loads the normal way. In every way to start Pi, ours has to be on or off exactly like this one. */
+const TWIN = "twin";
+
+/** @type {Record<string, {tools?: string[], noTools?: "builtin", excludeTools?: string[]}>} */
+const WAYS = {
+  "as usual": {},
+  "both taken away": { tools: ["-WebSearch", `-${TWIN}`] },
+  "only these tools": { tools: ["read", "WebSearch", TWIN] },
+  "both excluded": { excludeTools: ["WebSearch", TWIN] },
+  "no built-in tools": { noTools: "builtin" },
+  "no built-in tools, and both named": { noTools: "builtin", tools: ["+WebSearch", `+${TWIN}`] },
+  "no built-in tools but one": { noTools: "builtin", tools: ["+read"] },
+};
+
+for (const cli of [true, false])
+  test(`a resumed tool is on or off like one that Pi loads normally, ${cli ? "in Pi itself" : "in a program that embeds Pi"}`, async (t) =>
+    withTemp(async (temp) => {
+      let count = 0;
+      const argv = [...process.argv];
+      t.after(() => (process.argv = argv));
+      /** @type {string[]} */
+      const other = [];
+      for (const [began, first] of Object.entries(WAYS).filter(
+        ([, how]) => !how.excludeTools && !how.tools?.includes(`-${TWIN}`),
+      ))
+        for (const off of [false, true])
+          for (const [resumed, again] of Object.entries(WAYS)) {
+            const open = await resumable(t, join(temp, `${count++}`));
+            const start = async (/** @type {typeof first} */ how) => {
+              process.argv = cli
+                ? [
+                    ...argv,
+                    ...(how.noTools ? ["--no-builtin-tools"] : []),
+                    ...(how.tools ? ["--tools", how.tools.join(",")] : []),
+                  ]
+                : argv;
+              const { session } = await open([loading([TWIN]), webSources], how);
+              const both = () => {
+                const names = session.getActiveToolNames();
+                return { ours: names.includes("WebSearch"), twin: names.includes(TWIN) };
+              };
+              return { session, both };
+            };
+            const one = await start(first);
+            await one.session.prompt("Begin.");
+            if (off) {
+              one.session.setActiveToolsByName(
+                one.session.getActiveToolNames().filter((name) => !["WebSearch", TWIN].includes(name)),
+              );
+              await one.session.prompt("Go on.");
+            }
+            const two = await start(again);
+            const at = `${began} -> ${off ? "off -> " : ""}${resumed}`;
+            const { ours, twin } = two.both();
+            if (ours !== twin) other.push(`${at}: ours ${ours ? "on" : "off"}`);
+            await two.session.reload();
+            // A reload changes nothing here. Pi turns a normally loaded tool on again, also one that was off.
+            if (two.both().ours !== ours) other.push(`${at}, reloaded: ours ${ours ? "off" : "on"}`);
+          }
+      // A program that embeds Pi can leave out the built-in tools without a flag that we could read. There, a tool that was
+      // off stays off, and these cases differ from Pi.
+      const embedded = [
+        "as usual -> no built-in tools but one: ours off",
+        "only these tools -> no built-in tools but one: ours off",
+        "no built-in tools -> both taken away: ours on",
+        "no built-in tools, and both named -> both taken away: ours on",
+        "no built-in tools but one -> no built-in tools but one: ours off",
+      ];
+      assert.deepEqual(
+        other.filter((line) => cli || !line.includes("-> off ->")),
+        cli ? [] : embedded,
+      );
+    }));
