@@ -17,7 +17,8 @@ function registeredTools() {
   /** @type {Map<string, RegisteredTool>} */
   const tools = new Map();
   const fakePi = /** @type {any} */ ({
-    on: (/** @type {string} */ _event, /** @type {() => void} */ start) => start(),
+    on: (/** @type {string} */ _event, /** @type {(event: object, ctx: object) => void} */ start) =>
+      start({}, { sessionManager: { getBranch: () => [] } }),
     getAllTools: () => [],
     registerTool(/** @type {RegisteredTool} */ tool) {
       tools.set(tool.name, tool);
