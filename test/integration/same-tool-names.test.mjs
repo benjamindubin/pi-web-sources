@@ -198,6 +198,7 @@ test("a session that began without this package gets its tools", async (t) =>
     const first = await open([]);
     await first.session.prompt("Begin.");
     assert.deepEqual((await open()).on(), webTools);
+    assert.deepEqual((await open()).on(), webTools, "opened again without a request in between");
   }));
 
 /** A tool that Pi loads the normal way. In every way to start Pi, ours has to be on or off exactly like this one. */

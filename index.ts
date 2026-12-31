@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, SessionEntry, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { type Static, type TObject, Type } from "typebox";
 import { excerptGap, type HostedPage, type HostedProvider, ProviderError, readHosted } from "./lib/hosted.ts";
 import { defaultPdfMaxPages, fetchPage, type Page, ReadError } from "./lib/page.ts";
@@ -476,7 +476,7 @@ export function registerWebSources(
     // turns on a tool that the session knows only when it was on there.
     const restored = restoredTools(pi, ctx, event.reason === "reload");
     for (const tool of free) pi.registerTool(restored.has(tool.name) ? { ...tool, defaultActive: false } : tool);
-    const known = addedTools(ctx);
+    const known = ctx.sessionManager.getBranch().flatMap(addedTools);
     const active = pi.getActiveTools();
     const first = free.map(({ name }) => name).filter((name) => active.includes(name) && !known.includes(name));
     if (first.length) pi.appendEntry(ADDED, { tools: first });
@@ -486,13 +486,9 @@ export function registerWebSources(
 /** The entry that names in a session the tools that this package turned on. Pi names them only with the first request. */
 const ADDED = "pi-web-sources-tools-added";
 
-/** The names in that entry, for each time it was written. */
-const addedTools = (ctx: ExtensionContext) =>
-  ctx.sessionManager
-    .getBranch()
-    .flatMap((entry) =>
-      entry.type === "custom" && entry.customType === ADDED ? ((entry.data as { tools: string[] }).tools ?? []) : [],
-    );
+/** The names in such an entry, and none for every other one. */
+const addedTools = (entry: SessionEntry): string[] =>
+  entry.type === "custom" && entry.customType === ADDED ? ((entry.data as { tools: string[] }).tools ?? []) : [];
 
 /**
  * The tools of this session for which Pi itself knows whether they were on. Pi turns every other late tool on, and so it
@@ -501,15 +497,16 @@ const addedTools = (ctx: ExtensionContext) =>
 function restoredTools(pi: ExtensionAPI, ctx: ExtensionContext, reload: boolean): Set<string> {
   const mentioned = new Set<string>();
   const on = new Set<string>();
-  let asked = false;
+  // A tool that was there, and that a later request went out without: the person had switched it off before.
+  const added = new Set<string>();
   for (const entry of ctx.sessionManager.getBranch()) {
+    for (const name of addedTools(entry)) added.add(name);
     if (entry.type !== "message" || entry.message.role !== "system") continue;
-    asked = true;
+    for (const name of added) mentioned.add(name);
     for (const { name } of entry.message.toolsRemoved ?? []) mentioned.add(name) && on.delete(name);
     for (const { name } of entry.message.toolsAdded ?? []) mentioned.add(name) && on.add(name);
   }
-  // A tool that was there, and that the first request went out without: the person had switched it off before.
-  if (reload || asked) for (const name of addedTools(ctx)) mentioned.add(name);
+  if (reload) for (const name of added) mentioned.add(name);
   if (reload || mentioned.size === 0) return mentioned;
   const end = process.argv.indexOf("--");
   const options = end < 0 ? process.argv : process.argv.slice(0, end);
