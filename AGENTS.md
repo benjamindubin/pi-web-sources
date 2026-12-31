@@ -10,7 +10,7 @@
 
 ## Changes
 
-- Keep the installed entry point in `index.ts`. Register only the four tools in the README.
+- Keep the installed entry point in `index.ts`. Register only the four tools in the README, and only when a session starts: Pi does not start when two packages add a tool of the same name while it loads.
 - Check public addresses at connection time and on redirects. Behind a proxy, the proxy decides where a name leads, so the local check protects only as well as the proxy's own rules. Keep that check, and say so where a document describes it.
 - Keep remote text inside the untrusted-content fence. Wrap an error in `own()` only when this package wrote its whole message, because that message then stands outside the fence.
 - Keep each hosted vendor's endpoint, tool names and credentials in `lib/hosted.ts`. Send a vendor only the public URL that the caller gave, never one that a redirect led to, which can hold a one-time code. Send it only when the site refused the direct read, an opted-in proxy (`NODE_USE_ENV_PROXY=1`) blocked it with HTTP 403, or it gave no readable text.

@@ -39,7 +39,8 @@ async function deriveCodeKeys() {
   /** @type {string[]} */
   const keys = [];
   const fakePi = /** @type {any} */ ({
-    on() {},
+    on: (/** @type {string} */ _event, /** @type {() => void} */ start) => start(),
+    getAllTools: () => [],
     registerTool: (/** @type {any} */ tool) => {
       keys.push(JSON.stringify(["pi-tool", manifest.name, tool.name]));
     },

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { readFileSync } from "node:fs";
+import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { type Static, type TObject, Type } from "typebox";
 import { excerptGap, type HostedPage, type HostedProvider, ProviderError, readHosted } from "./lib/hosted.ts";
 import { defaultPdfMaxPages, fetchPage, type Page, ReadError } from "./lib/page.ts";
@@ -171,6 +172,7 @@ export function registerWebSources(
   pi: ExtensionAPI,
   services: { fetchPage: typeof fetchPage; searchWeb: typeof searchWeb; readHosted: typeof readHosted },
 ) {
+  const tools: ToolDefinition[] = [];
   let active: { id: string; entries: Map<string, Saved> } | undefined;
   function runEntries(ctx: ExtensionContext) {
     const id = ctx.sessionManager.getSessionId();
@@ -271,7 +273,7 @@ export function registerWebSources(
     ) => Promise<ReturnType<typeof result>>,
     promptGuidelines?: string[],
   ) {
-    pi.registerTool({
+    const tool: ToolDefinition<S> = {
       name,
       label: name,
       description,
@@ -300,7 +302,8 @@ export function registerWebSources(
           return failure([`${name} failed.`, ...said].join("\n"), outside.join("\n"));
         }
       },
-    });
+    };
+    tools.push(tool as unknown as ToolDefinition);
   }
 
   register(
@@ -457,4 +460,28 @@ export function registerWebSources(
       return result(`${format}${position}${next}${coverageNote(hit)}`, `${above}${entry.slice(start, end)}`);
     },
   );
+
+  // Not while Pi loads its extensions: Pi does not start when two of them then add a tool of the same name.
+  let added = false;
+  pi.on("session_start", (_event, ctx) => {
+    if (added) return;
+    const taken = pi.getAllTools().filter((other) => tools.some((tool) => tool.name === other.name));
+    if (taken.length) {
+      // All or none: a search or a page is read on with get_search_content, which knows only this package's IDs.
+      ctx.ui.notify(offNotice(taken), "warning");
+      return;
+    }
+    added = true;
+    for (const tool of tools) pi.registerTool(tool);
+  });
+}
+
+/** Say which tools of other packages keep this one off, and where they come from. */
+function offNotice(taken: ReturnType<ExtensionAPI["getAllTools"]>): string {
+  const { webToolsOff } = JSON.parse(readFileSync(new URL("./messages.json", import.meta.url), "utf8"));
+  const from = taken.map(({ sourceInfo }) =>
+    /^(npm|git):/.test(sourceInfo.source) ? sourceInfo.source : sourceInfo.path,
+  );
+  const list = (values: string[]) => [...new Set(values)].join(", ");
+  return webToolsOff.replace("{tools}", () => list(taken.map(({ name }) => name))).replace("{from}", () => list(from));
 }

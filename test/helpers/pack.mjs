@@ -28,6 +28,7 @@ export async function unpack(temp) {
       "lib/search.ts",
       "lib/transport.ts",
       "lib/untrusted-fence.ts",
+      "messages.json",
       "package.json",
     ].sort(),
   );
