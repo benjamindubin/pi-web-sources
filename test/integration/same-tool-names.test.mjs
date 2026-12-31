@@ -91,7 +91,7 @@ test("get_search_content alone is not added, because no other tool would save an
 test("the notice names an npm package as Pi lists it, and never shows a password from a package's address", () => {
   const path = "/somewhere/tools/index.ts";
   for (const [source, shown] of [
-    ["npm:pi-web-access", "npm:pi-web-access"],
+    ["npm:other-tools", "npm:other-tools"],
     ["npm:@team/tools@1.2.3", "npm:@team/tools@1.2.3"],
     ["git:https://user:example-password@example.org/team/tools.git", path],
     ["https://user:example-password@example.org/team/tools.git", path],
