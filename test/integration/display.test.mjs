@@ -92,7 +92,8 @@ test("search results fit the display size, and all of them can be read", async (
     const output = await call(session, "WebSearch", { query: "fixture" });
     const [first, second, third] = hits.map((hit) => `${hit.title}\n${hit.url}\n${hit.text}`);
     const text = shown(output);
-    const next = /\nRead more with get_search_content at urlIndex 1, offset \d+, and then from urlIndex 2 on\./;
+    const next =
+      /\nTo find words in the rest, call get_search_content\(\{responseId, urlIndex: 1, findText\}\)\. To read on, call it at urlIndex 1, offset \d+, and then from urlIndex 2 on\./;
     assert.match(output, next);
     const id = responseId(output);
     const rest = await readOn(session, output, id, 1, `two\n${hits[1].url}\n`);
@@ -100,7 +101,7 @@ test("search results fit the display size, and all of them can be read", async (
     assert.equal(shown(await call(session, "get_search_content", { responseId: id, urlIndex: 2 })), third);
   });
   await withSession({ searchWeb: async () => [{ ...hits[0], text: "Short." }] }, async (session) => {
-    assert.ok(!(await call(session, "WebSearch", { query: "fixture" })).includes("Read more"));
+    assert.ok(!(await call(session, "WebSearch", { query: "fixture" })).includes("get_search_content"));
   });
 });
 

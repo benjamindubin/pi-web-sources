@@ -73,7 +73,11 @@ function showEntries(hits: SearchHit[]): { shown: string; next: string } {
     if (part.length === entry.length) continue;
     const place = hits.length > 1 ? `urlIndex ${index}, ` : "";
     const later = index + 1 < hits.length ? `, and then from urlIndex ${index + 1} on` : "";
-    return { shown, next: `\nRead more with get_search_content at ${place}offset ${part.length}${later}.` };
+    const search = `get_search_content({responseId, ${hits.length > 1 ? `urlIndex: ${index}, ` : ""}findText})`;
+    return {
+      shown,
+      next: `\nTo find words in the rest, call ${search}. To read on, call it at ${place}offset ${part.length}${later}.`,
+    };
   }
   return { shown, next: "" };
 }
