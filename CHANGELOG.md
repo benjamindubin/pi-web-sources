@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- When a page is longer than a result shows, the result now also says how to find words in the rest. Before, it named only the offset to read on from, and a model could read a very long page part by part.
 - `source_check` says when a quotation with an ellipsis stands only outside the main part of a page, such as in a footer. The saved text then holds the passage. Before, the note was missing, and `get_search_content` could not find the passage.
 - `source_check` finds a sentence after a heading that ends with a period, on law sites that write the two without a space. A name in two headings, such as "Black" and "Rock Inc.", stays one word.
 
